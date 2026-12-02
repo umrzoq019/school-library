@@ -32,13 +32,13 @@ function paintCatalog(){
 
 /* ---------- book page ---------- */
 const myHold=id=>S.myHolds.find(h=>h.book_id===id);
-async function loadReviews(){const id=S.bid;if(!sb||!id)return;try{const r=await rpc("reviews_for",{p_book:id});if(S.bid===id){S.reviews=r;S.revFor=id;if(route==="book")paintBook()}}catch(_){}}
+async function loadReviews(){const id=S.bid;if(!sb||!id)return;if(!S.me){S.reviews=[];S.revFor=id;S.revLock=true;if(route==="book")paintBook();return}S.revLock=false;try{const r=await rpc("reviews_for",{p_book:id});if(S.bid===id){S.reviews=r;S.revFor=id;if(route==="book")paintBook()}}catch(_){}}
 function reviewsHtml(b){
  const R=S.revFor===b.id?S.reviews:[],mine=R.find(r=>r.mine);
  const form=S.me&&!banned(S.me)?`<form id="rv" style="margin:12px 0 18px"><div class="field"><label for="rt">${t(mine?"Your rating":"Rate this book")}</label><select id="rt" style="max-width:200px">${[5,4,3,2,1].map(n=>`<option value="${n}" ${((mine&&mine.rating)||S.star||5)===n?"selected":""}>${"★".repeat(n)} (${n})</option>`).join("")}</select></div>
  <div class="field"><label for="rb">${t("Your review (optional)")}</label><textarea id="rb" maxlength="600">${esc(mine?mine.body:"")}</textarea></div><button class="btn pri sm">${t(mine?"Update review":"Post review")}</button></form>`:"";
  return `<section class="sec"><div class="sech"><h2>${t("Reviews")}${b.ratingN?` <span class="stars">${stars(b.ratingAvg)}</span> <span class="sub">${b.ratingAvg} · ${b.ratingN}</span>`:""}</h2></div>${form}
- ${R.length?R.map(r=>`<div class="rev"><b>${esc(r.author)}</b> <span class="stars">${stars(r.rating)}</span> <span class="ca" style="display:inline">${fmt(r.created)}</span>${r.body?`<p style="margin:6px 0 0;overflow-wrap:anywhere">${esc(r.body)}</p>`:""}${r.mine||S.staff?`<button class="lnk" data-act="delrev" data-r="${r.id}">${t("Delete")}</button>`:""}</div>`).join(""):`<p class="sub">${t(S.revFor===b.id?"No reviews yet.":"Loading…")}</p>`}</section>`;
+ ${R.length?R.map(r=>`<div class="rev"><b>${esc(r.author)}</b> <span class="stars">${stars(r.rating)}</span> <span class="ca" style="display:inline">${fmt(r.created)}</span>${r.body?`<p style="margin:6px 0 0;overflow-wrap:anywhere">${esc(r.body)}</p>`:""}${r.mine||S.staff?`<button class="lnk" data-act="delrev" data-r="${r.id}">${t("Delete")}</button>`:""}</div>`).join(""):`<p class="sub">${t(S.revFor===b.id?(S.revLock?"Sign in to read reviews.":"No reviews yet."):"Loading…")}</p>`}</section>`;
 }
 function paintBook(){
  const b=bookOf(S.bid);
@@ -145,7 +145,7 @@ function viewLogin(){
   const role=S.rrole,d={first_name:$("#fn").value.trim(),last_name:$("#ln").value.trim(),role,grade:role==="teacher"?"":$("#gr").value};
   const email=$("#em").value.trim(),password=$("#pw").value,sc=$("#sc")?$("#sc").value.trim():"";
   if(!d.first_name||!d.last_name||(role==="student"&&!CLASSES.includes(d.grade)))return;
-  if(S.reg.code_required){let ok=false;try{ok=await rpc("check_school_code",{p_code:sc})}catch(_){}if(!ok){S.rf={...d,first:d.first_name,last:d.last_name,email};S.msg={text:"Wrong school code.",bad:true};viewLogin();return}d.school_code=sc}
+  if(S.reg.code_required){let ok=false,many=false;try{ok=await rpc("check_school_code",{p_code:sc})}catch(e){many=/E_TOO_MANY/.test((e&&e.message)||"")}if(!ok){S.rf={...d,first:d.first_name,last:d.last_name,email};S.msg={text:many?"Too many attempts. Try again in an hour.":"Wrong school code.",bad:true};viewLogin();return}d.school_code=sc}
   const {data,error}=await sb.auth.signUp({email,password,options:{data:d,emailRedirectTo:location.origin+location.pathname}});
   if(error){S.rf={...d,first:d.first_name,last:d.last_name,email};S.msg={text:errText(error),bad:true};viewLogin();return}
   if(data.user&&data.user.identities&&!data.user.identities.length){S.msg={text:"This email is already registered.",bad:true};viewLogin();return}

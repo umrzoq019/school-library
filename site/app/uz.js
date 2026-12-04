@@ -1,6 +1,7 @@
 "use strict";
 
 Object.assign(UZ,{
+"More by {a}":"{a}: boshqa kitoblar",
 "Sign in to read reviews.":"Sharhlarni o'qish uchun tizimga kiring.","Too many attempts. Try again in an hour.":"Urinishlar juda ko'p. Bir soatdan keyin qayta urinib ko'ring.","Filter":"Filtr","All books":"Barcha kitoblar","Missing author":"Muallifi yo'q","Missing description":"Tavsifi yo'q","Missing year":"Yili yo'q","Nothing free right now":"Hozir bo'sh nusxa yo'q","Showing {a} of {b}":"{b} tadan {a} tasi ko'rsatilmoqda",
 "Primary admin":"Asosiy admin","This is a primary admin account. It cannot be changed, suspended or removed.":"Bu asosiy admin hisobi. Uni o'zgartirib, to'xtatib yoki o'chirib bo'lmaydi.",
 "Show more":"Yana ko'rsatish","Novels & Stories":"Roman va hikoyalar","Poetry":"She'riyat","Folktales & Epics":"Ertaklar va dostonlar","Children's Books":"Bolalar kitoblari","Adventure & Detective":"Sarguzasht va detektiv","Fantasy & Sci-Fi":"Fantastika","Biography & Memoir":"Tarjimai hol va xotiralar","Self-Help & Psychology":"Shaxsiy rivojlanish va psixologiya","Business & Economics":"Biznes va iqtisodiyot","Politics & Law":"Siyosat va huquq","Science & Nature":"Fan va tabiat","Reference":"Lug'at va ma'lumotnomalar","Language Learning":"Til o'rganish","Arts & Culture":"San'at va madaniyat","Religion & Ethics":"Din va axloq","Textbook":"Darslik","Test Preparation":"Imtihonga tayyorgarlik","Audio & Video":"Audio va video",

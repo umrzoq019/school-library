@@ -3,6 +3,7 @@
 /* search folding: one apostrophe style, lower case, and Cyrillic -> Latin so "garri potter" finds Гарри Поттер */
 const CYR={"а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"yo","ж":"j","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"x","ц":"ts","ч":"ch","ш":"sh","щ":"sh","ъ":"","ы":"i","ь":"","э":"e","ю":"yu","я":"ya","ў":"o'","қ":"q","ғ":"g'","ҳ":"h"};
 const fold=s=>String(s).toLowerCase().replace(/[\u02bb\u02bc\u2018\u2019`\u00b4\u02b9\u2032]/g,"'").replace(/[а-яёўқғҳ]/g,c=>CYR[c]);
+document.addEventListener("click",e=>{const a=e.target.closest("[data-author]");if(!a)return;e.preventDefault();S.q=a.dataset.author;S.genre="All";S.blang="all";S.only=false;S.show=PAGE;if(route==="catalog")viewCatalog();else location.hash="#catalog"});
 const PAGE=48; /* books drawn at once; "Show more" adds another page. Keeps a 2000-book catalog fast on phones. */
 let qTimer=0;
 function viewCatalog(){
@@ -44,7 +45,8 @@ function paintBook(){
  const b=bookOf(S.bid);
  if(!b){$("#main").innerHTML=S.loaded?`<div class="empty"><h3>${t("Book not found")}</h3><a href="#catalog">${t("Back to the catalog")}</a></div>`:`<p class="sub">${t("Loading…")}</p>`;return}
  const o=out(b.id),a=avail(b),mine=S.me&&o.find(l=>l.studentId===S.me.id),hold=myHold(b.id),st=S.shelf[b.id]||"";
- const more=S.books.filter(x=>x.genre&&x.genre===b.genre&&x.id!==b.id).slice(0,10);
+ const byA=b.author?S.books.filter(x=>x.id!==b.id&&x.author===b.author).slice(0,12):[],seen=new Set(byA.map(x=>x.id)),bl=blang(b);
+ const more=S.books.filter(x=>x.genre&&x.genre===b.genre&&x.id!==b.id&&!seen.has(x.id)).sort((p,q)=>((blang(q)===bl)-(blang(p)===bl))||p.title.localeCompare(q.title)).slice(0,10);
  const queue=S.holds.filter(h=>h.bookId===b.id);
  let action="";
  if(S.me&&!banned(S.me)&&!mine){
@@ -54,7 +56,7 @@ function paintBook(){
   a?`<p class="sub" style="margin:10px 0 0">${t("Borrow it at the library desk with your library ID.")}</p>`:`<p class="sub" style="margin:10px 0 0">${t(S.me?"All copies are out. Reserve one to join the queue.":"All copies are out. Log in to reserve one.")}</p>`;
  $("#main").innerHTML=`<a class="crumb" href="#catalog">← ${t("Catalog")}</a>
  <div class="bk"><div>${cover(b,true).replace('cover big','cover')}${S.me?`<div class="field" style="margin-top:12px"><label for="sh">${t("My shelf")}</label><select id="sh" style="width:100%"><option value="">${t("Not on my shelf")}</option>${[["want","Want to read"],["reading","Reading"],["finished","Finished"]].map(([v,n])=>`<option value="${v}" ${st===v?"selected":""}>${t(n)}</option>`).join("")}</select></div>`:""}</div>
- <div><h1>${esc(b.title)}</h1><div class="sub" style="font-size:16px">${esc(b.author)}</div>
+ <div><h1>${esc(b.title)}</h1><div class="sub" style="font-size:16px">${b.author?`<a href="#catalog" data-author="${esc(b.author)}">${esc(b.author)}</a>`:""}</div>
  <div class="row" style="justify-content:flex-start;margin-top:12px"><span class="pill">${lname(blang(b))}</span>${b.genre?`<span class="pill">${esc(t(b.genre))}</span>`:""}${b.year?`<span class="pill">${esc(b.year)}</span>`:""}${b.shelf?`<span class="pill">${t("Shelf")} ${esc(b.shelf)}</span>`:""}${b.isbn?`<span class="pill">ISBN ${esc(b.isbn)}</span>`:""}${b.ratingN?`<span class="pill warn">★ ${b.ratingAvg} (${b.ratingN})</span>`:""}</div>
  <div class="panel avl"><b style="color:var(${a?"--ok":"--bad"})">${a?t("{n} of {total} available",{n:a,total:b.total}):t("Not available · 0 of {total}",{total:b.total})}</b>${b.holdN?` <span class="sub">· ${t("{n} waiting",{n:b.holdN})}</span>`:""}
  <div class="dots" aria-hidden="true">${Array.from({length:b.total},(_,i)=>`<i class="${i<a?"f":""}"></i>`).join("")}</div>${note}${action?`<div style="margin-top:12px">${action}</div>`:""}</div>
@@ -63,6 +65,7 @@ function paintBook(){
  <h2 style="font-size:17px;margin:20px 0 10px">${t("Borrowed by")}</h2><div class="panel tw">${o.length?`<table><thead><tr><th>${t("Borrower")}</th><th>${t("ID")}</th><th>${t("Class")}</th><th>${t("Borrowed")}</th><th></th></tr></thead><tbody>${o.map(l=>{const s=stuOf(l.studentId);return `<tr><td><b>${esc(sname(s))}</b></td><td class="mono">${s?esc(code(s)):""}</td><td>${s?esc(who(s)):""}</td><td>${fmt(l.out)}</td><td class="r"><button class="btn sm" data-act="return" data-l="${l.id}">${t("Mark returned")}</button></td></tr>`}).join("")}</tbody></table>`:empty("No copies out","Every copy is on the shelf.")}</div>
  ${queue.length?`<h2 style="font-size:17px;margin:20px 0 10px">${t("Reservations")}</h2><div class="panel">${queue.map((h,i)=>{const s=stuOf(h.userId);return `<div class="loan" style="cursor:default"><div><b>${i+1}. ${esc(sname(s))}</b><div class="ca">${s?esc(code(s))+(who(s)?" · "+esc(who(s)):""):""}</div></div><button class="btn sm" data-act="rmhold" data-h="${h.id}">${t("Remove")}</button></div>`}).join("")}</div>`:""}`:""}</div></div>
  ${reviewsHtml(b)}
+ ${byA.length?`<section class="sec"><div class="sech"><h2>${t("More by {a}",{a:b.author})}</h2></div><div class="rail">${byA.map(x=>card(x)).join("")}</div></section>`:""}
  ${more.length?`<section class="sec"><div class="sech"><h2>${t("More in {g}",{g:t(b.genre)})}</h2></div><div class="rail">${more.map(x=>card(x)).join("")}</div></section>`:""}`;
 }
 document.addEventListener("change",async e=>{

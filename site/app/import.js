@@ -2,6 +2,7 @@
 /* Book import (CSV or Excel .xlsx) and cover-image upload. Staff only; the database enforces that. */
 
 /* ---------- minimal .xlsx reader (zip + XML, no library) ---------- */
+const gs=s=>String(s||"").split(/\s*[;|]\s*/).map(x=>x.trim().slice(0,60)).filter(Boolean).slice(0,4);
 async function unzip(buf){
  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
  for(let i=u8.length-22;i>=Math.max(0,u8.length-65558);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
@@ -66,7 +67,7 @@ const coverFor=isbn=>`https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?defaul
 /* ---------- import dialog ---------- */
 function importBooks(){
  openLayer(`<h2>${t("Import books")}</h2><p class="sub">${t("Upload a CSV or Excel (.xlsx) file. The first row must be a header. Only the title is required.")}</p>
- <p class="sub"><code>title, author, genre, language, year, copies, shelf, isbn, cover_url, description</code></p>
+ <p class="sub"><code>title, author, genre, language, year, copies, shelf, isbn, cover_url, description</code> <span class="sub">(${t("Several genres can be separated by ;")})</span></p>
  <p><button class="lnk" data-act="csvtemplate">${t("Download a template")}</button></p>
  <div class="field"><input id="fi" type="file" accept=".csv,.xlsx,.txt,text/csv" style="height:auto;padding:8px"></div>
  <div id="opts" hidden>
@@ -87,15 +88,15 @@ function importBooks(){
    let lang=langCode(g("lang"));if(lang==="?"){warn.push(t("Row {n}: language “{v}” not recognised, using the default",{n,v:g("lang")}));lang=""}
    let isbn=cleanIsbn(g("isbn"));if(g("isbn")&&!isbn)warn.push(t("Row {n}: ISBN “{v}” is not valid, left empty",{n,v:g("isbn")}));
    const tot=parseInt(g("total"));if(g("total")&&!(tot>=1))warn.push(t("Row {n}: copies “{v}” is not a number, using 1",{n,v:g("total")}));
-   const d={title,author:g("author").slice(0,200),genre:g("genre").slice(0,60),lang,year:g("year").replace(/\.0+$/,"").slice(0,10),total:tot>=1?Math.min(tot,1000):null,shelf:g("shelf").slice(0,40),isbn,cover:safeUrl(g("cover_url")),description:g("description").slice(0,2000)};
+   const d={title,author:g("author").slice(0,200),genre:g("genre").slice(0,200),lang,year:g("year").replace(/\.0+$/,"").slice(0,10),total:tot>=1?Math.min(tot,1000):null,shelf:g("shelf").slice(0,40),isbn,cover:safeUrl(g("cover_url")),description:g("description").slice(0,2000)};
    const key=isbn||keyOf(d.title,d.author);if(seen.has(key)){warn.push(t("Row {n}: “{v}” appears twice in the file, skipped",{n,v:title}));return}seen.add(key);
    const ex=(isbn&&byIsbn.get(isbn))||byKey.get(keyOf(d.title,d.author))||null;
    items.push({n,d,ex,act:ex?(upd?"update":"skip"):"add"})});
   const cov=d=>d.cover||(find&&d.isbn?coverFor(d.isbn):null);
   items.forEach(it=>{const d=it.d;
-   if(it.act==="add")it.row={title:d.title,author:d.author,genre:d.genre,lang:d.lang||dl,year:d.year||null,total:d.total||1,shelf:d.shelf||null,isbn:d.isbn||null,cover_url:cov(d),description:d.description};
+   if(it.act==="add")it.row={title:d.title,author:d.author,genre:gs(d.genre)[0]||"",genres:gs(d.genre),lang:d.lang||dl,year:d.year||null,total:d.total||1,shelf:d.shelf||null,isbn:d.isbn||null,cover_url:cov(d),description:d.description};
    else if(it.act==="update"){const e=it.ex,u={};
-    if(d.author)u.author=d.author;if(d.genre)u.genre=d.genre;if(d.lang)u.lang=d.lang;if(d.year)u.year=d.year;if(d.shelf)u.shelf=d.shelf;if(d.isbn)u.isbn=d.isbn;if(d.description)u.description=d.description;
+    if(d.author)u.author=d.author;if(d.genre){u.genre=gs(d.genre)[0];u.genres=gs(d.genre)}if(d.lang)u.lang=d.lang;if(d.year)u.year=d.year;if(d.shelf)u.shelf=d.shelf;if(d.isbn)u.isbn=d.isbn;if(d.description)u.description=d.description;
     if(d.total)u.total=Math.max(d.total,out(e.id).length);
     const c=d.cover||(!e.cover?cov(d):null);if(c)u.cover_url=c;it.row=u}});
   return {items,warn}};

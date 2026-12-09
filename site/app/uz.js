@@ -1,6 +1,7 @@
 "use strict";
 
 Object.assign(UZ,{
+"Match all selected":"Tanlanganlarning barchasi","Main genre":"Asosiy janr","Also in":"Shuningdek","New genre (optional)":"Yangi janr (ixtiyoriy)","Several genres can be separated by ;":"bir nechta janrni ; bilan ajrating",
 "More by {a}":"{a}: boshqa kitoblar",
 "Sign in to read reviews.":"Sharhlarni o'qish uchun tizimga kiring.","Too many attempts. Try again in an hour.":"Urinishlar juda ko'p. Bir soatdan keyin qayta urinib ko'ring.","Filter":"Filtr","All books":"Barcha kitoblar","Missing author":"Muallifi yo'q","Missing description":"Tavsifi yo'q","Missing year":"Yili yo'q","Nothing free right now":"Hozir bo'sh nusxa yo'q","Showing {a} of {b}":"{b} tadan {a} tasi ko'rsatilmoqda",
 "Primary admin":"Asosiy admin","This is a primary admin account. It cannot be changed, suspended or removed.":"Bu asosiy admin hisobi. Uni o'zgartirib, to'xtatib yoki o'chirib bo'lmaydi.",

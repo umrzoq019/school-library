@@ -3,7 +3,8 @@
 /* search folding: one apostrophe style, lower case, and Cyrillic -> Latin so "garri potter" finds Гарри Поттер */
 const CYR={"а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"yo","ж":"j","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"x","ц":"ts","ч":"ch","ш":"sh","щ":"sh","ъ":"","ы":"i","ь":"","э":"e","ю":"yu","я":"ya","ў":"o'","қ":"q","ғ":"g'","ҳ":"h"};
 const fold=s=>String(s).toLowerCase().replace(/[\u02bb\u02bc\u2018\u2019`\u00b4\u02b9\u2032]/g,"'").replace(/[а-яёўқғҳ]/g,c=>CYR[c]);
-document.addEventListener("click",e=>{const a=e.target.closest("[data-author]");if(!a)return;e.preventDefault();S.q=a.dataset.author;S.genre="All";S.blang="all";S.only=false;S.show=PAGE;if(route==="catalog")viewCatalog();else location.hash="#catalog"});
+document.addEventListener("click",e=>{const a=e.target.closest("[data-author]");if(!a)return;e.preventDefault();S.q=a.dataset.author;S.genres=[];S.blang="all";S.only=false;S.show=PAGE;if(route==="catalog")viewCatalog();else location.hash="#catalog"});
+const gm=b=>!S.genres.length||(S.gmode==="all"?S.genres.every(g=>b.genres.includes(g)):S.genres.some(g=>b.genres.includes(g)));
 const PAGE=48; /* books drawn at once; "Show more" adds another page. Keeps a 2000-book catalog fast on phones. */
 let qTimer=0;
 function viewCatalog(){
@@ -11,20 +12,20 @@ function viewCatalog(){
  $("#main").innerHTML=`<div class="head"><div><h1>${t("Catalog")}</h1><p class="sub" id="count"></p></div>${searchBox("q",S.q)}</div><div class="cat"><aside class="filt" id="filt"></aside><div id="grid" class="grid"></div></div>`;
  $("#q").oninput=e=>{S.q=e.target.value;S.show=PAGE;clearTimeout(qTimer);qTimer=setTimeout(paintCatalog,150)};
  $("#q").closest("form").onsubmit=e=>e.preventDefault();
- $("#filt").onclick=e=>{const g=e.target.closest("[data-g]"),l=e.target.closest("[data-bl]");if(g){S.genre=g.dataset.g;S.show=PAGE;paintCatalog()}if(l){S.blang=l.dataset.bl;S.show=PAGE;paintCatalog()}if(e.target.closest("#only")){S.only=!S.only;S.show=PAGE;paintCatalog()}};
- $("#filt").onchange=e=>{S.sort=e.target.value;S.show=PAGE;paintCatalog()};
+ $("#filt").onclick=e=>{const g=e.target.closest("[data-g]"),l=e.target.closest("[data-bl]");if(g){const k=g.dataset.g;S.genres=k==="All"?[]:S.genres.includes(k)?S.genres.filter(x=>x!==k):[...S.genres,k];S.show=PAGE;paintCatalog()}if(e.target.closest("#gall")){S.gmode=S.gmode==="all"?"any":"all";S.show=PAGE;paintCatalog()}if(l){S.blang=l.dataset.bl;S.show=PAGE;paintCatalog()}if(e.target.closest("#only")){S.only=!S.only;S.show=PAGE;paintCatalog()}};
+ $("#filt").onchange=e=>{if(e.target.tagName!=="SELECT")return;S.sort=e.target.value;S.show=PAGE;paintCatalog()};
  $("#grid").onclick=e=>{if(e.target.closest("#more")){S.show+=PAGE;paintCatalog()}};
  paintCatalog();
 }
 function paintCatalog(){
  if(route!=="catalog"||!$("#grid"))return;
- const gc={},lc={};S.books.forEach(b=>{if(b.genre)gc[b.genre]=(gc[b.genre]||0)+1;lc[blang(b)]=(lc[blang(b)]||0)+1});
- $("#filt").innerHTML=`<h4>${t("Genre")}</h4><button aria-pressed="${S.genre==="All"}" data-g="All">${t("All")}<span>${S.books.length}</span></button>${Object.keys(gc).sort().map(g=>`<button aria-pressed="${S.genre===g}" data-g="${esc(g)}">${esc(t(g))}<span>${gc[g]}</span></button>`).join("")}
+ const gc={},lc={};S.books.forEach(b=>{(b.genres||[b.genre]).forEach(g=>{if(g)gc[g]=(gc[g]||0)+1});lc[blang(b)]=(lc[blang(b)]||0)+1});
+ $("#filt").innerHTML=`<h4>${t("Genre")}</h4><button aria-pressed="${!S.genres.length}" data-g="All">${t("All")}<span>${S.books.length}</span></button>${Object.keys(gc).sort().map(g=>`<button aria-pressed="${S.genres.includes(g)}" data-g="${esc(g)}">${esc(t(g))}<span>${gc[g]}</span></button>`).join("")}${S.genres.length>1?`<label class="chk"><input type="checkbox" id="gall" ${S.gmode==="all"?"checked":""}> ${t("Match all selected")}</label>`:""}
  <h4>${t("Book language")}</h4><button aria-pressed="${S.blang==="all"}" data-bl="all">${t("All")}</button>${LANGS.map(l=>`<button aria-pressed="${S.blang===l}" data-bl="${l}">${lname(l)}<span>${lc[l]||0}</span></button>`).join("")}
  <h4>${t("Stock")}</h4><button id="only" aria-pressed="${S.only}">${t("Available now")}</button><h4>${t("Sort")}</h4><select aria-label="${t("Sort")}">${[["title","A to Z"],["author","Author"],["pop","Most borrowed"],["rating","Top rated"],["new","Newest added"],["stock","Most copies free"]].map(([v,n])=>`<option value="${v}">${t(n)}</option>`).join("")}</select>`;
  $("#filt select").value=S.sort;
  const qs=fold(S.q.trim()).split(/\s+/).filter(Boolean);
- const L=S.books.filter(b=>(S.genre==="All"||b.genre===S.genre)&&(S.blang==="all"||blang(b)===S.blang)&&(!S.only||avail(b)>0)&&(!qs.length||qs.every(w=>(b._h||(b._h=fold(b.title+" "+b.author+" "+(b.isbn||"")))).includes(w))));
+ const L=S.books.filter(b=>gm(b)&&(S.blang==="all"||blang(b)===S.blang)&&(!S.only||avail(b)>0)&&(!qs.length||qs.every(w=>(b._h||(b._h=fold(b.title+" "+b.author+" "+(b.isbn||"")))).includes(w))));
  L.sort({title:(a,b)=>a.title.localeCompare(b.title),author:(a,b)=>a.author.localeCompare(b.author),pop:(a,b)=>b.borrowN-a.borrowN,rating:(a,b)=>(b.ratingAvg||0)-(a.ratingAvg||0)||b.ratingN-a.ratingN,new:(a,b)=>(b.added||0)-(a.added||0),stock:(a,b)=>avail(b)-avail(a)}[S.sort]);
  $("#count").textContent=S.loaded?t("{n} of {total} titles",{n:L.length,total:S.books.length}):t("Loading the shelves…");
  const rest=L.length-S.show;
@@ -57,7 +58,7 @@ function paintBook(){
  $("#main").innerHTML=`<a class="crumb" href="#catalog">← ${t("Catalog")}</a>
  <div class="bk"><div>${cover(b,true).replace('cover big','cover')}${S.me?`<div class="field" style="margin-top:12px"><label for="sh">${t("My shelf")}</label><select id="sh" style="width:100%"><option value="">${t("Not on my shelf")}</option>${[["want","Want to read"],["reading","Reading"],["finished","Finished"]].map(([v,n])=>`<option value="${v}" ${st===v?"selected":""}>${t(n)}</option>`).join("")}</select></div>`:""}</div>
  <div><h1>${esc(b.title)}</h1><div class="sub" style="font-size:16px">${b.author?`<a href="#catalog" data-author="${esc(b.author)}">${esc(b.author)}</a>`:""}</div>
- <div class="row" style="justify-content:flex-start;margin-top:12px"><span class="pill">${lname(blang(b))}</span>${b.genre?`<span class="pill">${esc(t(b.genre))}</span>`:""}${b.year?`<span class="pill">${esc(b.year)}</span>`:""}${b.shelf?`<span class="pill">${t("Shelf")} ${esc(b.shelf)}</span>`:""}${b.isbn?`<span class="pill">ISBN ${esc(b.isbn)}</span>`:""}${b.ratingN?`<span class="pill warn">★ ${b.ratingAvg} (${b.ratingN})</span>`:""}</div>
+ <div class="row" style="justify-content:flex-start;margin-top:12px"><span class="pill">${lname(blang(b))}</span>${(b.genres&&b.genres.length?b.genres:[b.genre]).filter(Boolean).map(g=>`<a class="pill" href="#catalog" data-genre="${esc(g)}">${esc(t(g))}</a>`).join("")}${b.year?`<span class="pill">${esc(b.year)}</span>`:""}${b.shelf?`<span class="pill">${t("Shelf")} ${esc(b.shelf)}</span>`:""}${b.isbn?`<span class="pill">ISBN ${esc(b.isbn)}</span>`:""}${b.ratingN?`<span class="pill warn">★ ${b.ratingAvg} (${b.ratingN})</span>`:""}</div>
  <div class="panel avl"><b style="color:var(${a?"--ok":"--bad"})">${a?t("{n} of {total} available",{n:a,total:b.total}):t("Not available · 0 of {total}",{total:b.total})}</b>${b.holdN?` <span class="sub">· ${t("{n} waiting",{n:b.holdN})}</span>`:""}
  <div class="dots" aria-hidden="true">${Array.from({length:b.total},(_,i)=>`<i class="${i<a?"f":""}"></i>`).join("")}</div>${note}${action?`<div style="margin-top:12px">${action}</div>`:""}</div>
  <p style="max-width:62ch;font-size:15px;overflow-wrap:anywhere">${esc(b.desc||t("No description yet."))}</p>

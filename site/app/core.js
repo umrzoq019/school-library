@@ -2,7 +2,7 @@
 /* GulPS / GulPM library. Plain JavaScript, no build step. Backend: Supabase (see config.js and supabase/gulps/schema.sql). */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const S={rrole:"student",rf:{},books:[],users:[],loans:[],holds:[],myHolds:[],shelf:{},reviews:[],bans:{},loaded:false,uid:null,me:null,staff:false,admin:false,reg:{open:true,code_required:false},settings:null,q:"",genre:"All",blang:"all",only:false,sort:"title",tab:"overview",sq:"",rolef:"all",ltab:"want",atab:"login",bid:"",lang:"en",star:0};
+const S={rrole:"student",rf:{},books:[],users:[],loans:[],holds:[],myHolds:[],shelf:{},reviews:[],bans:{},loaded:false,uid:null,me:null,staff:false,admin:false,reg:{open:true,code_required:false},settings:null,q:"",genres:[],gmode:"any",blang:"all",only:false,sort:"title",tab:"overview",sq:"",rolef:"all",ltab:"want",atab:"login",bid:"",lang:"en",star:0};
 try{const l=localStorage.getItem("gul.lang");S.lang=l||((navigator.language||"").toLowerCase().startsWith("uz")?"uz":"en")}catch(_){}
 let route="home",hdrKey="",busy=false;
 const CFG=window.GUL_CONFIG||{};
@@ -52,27 +52,45 @@ const needLogin=()=>`<div class="empty"><h3>${t("Log in to see this page")}</h3>
 function setLang(l){S.lang=l;try{localStorage.setItem("gul.lang",l)}catch(_){}document.documentElement.lang=l;document.title=sch().short+" "+t("Library");hdrKey="";go()}
 
 /* ---------- data ---------- */
-const mapBook=b=>({id:b.id,title:b.title,author:b.author,genre:b.genre,lang:b.lang,year:b.year,total:b.total,shelf:b.shelf,isbn:b.isbn,cover:b.cover_url,desc:b.description,added:b.added,outN:+b.out_n,holdN:+b.hold_n,borrowN:+b.borrow_n,ratingAvg:b.rating_avg==null?null:+b.rating_avg,ratingN:+b.rating_n});
+const mapBook=b=>({id:b.id,title:b.title,author:b.author,genre:b.genre,genres:(Array.isArray(b.genres)&&b.genres.length?b.genres:[b.genre]).filter(Boolean),lang:b.lang,year:b.year,total:b.total,shelf:b.shelf,isbn:b.isbn,cover:b.cover_url,desc:b.description,added:b.added,outN:+b.out_n,holdN:+b.hold_n,borrowN:+b.borrow_n,ratingAvg:b.rating_avg==null?null:+b.rating_avg,ratingN:+b.rating_n});
 const mapUser=p=>({id:p.id,authId:p.auth_id,first:p.first_name,last:p.last_name,role:p.role,grade:p.grade,code:p.code,email:p.email,banned:p.banned,reason:p.ban_reason,joined:Date.parse(p.created_at),owner:!!p.is_owner});
 const mapLoan=l=>({id:l.id,bookId:l.book_id,studentId:l.user_id,out:l.out_at,returnedAt:l.returned_at});
-async function refresh(){
- if(!sb||busy)return;busy=true;S.loadError="";
+const CKEY="gul.catalog.v2";
+const readCache=()=>{try{const x=JSON.parse(localStorage.getItem(CKEY)||"null");return x&&x.v===2&&Array.isArray(x.books)&&x.books.length?x:null}catch(_){return null}};
+const writeCache=(books,reg)=>{try{localStorage.setItem(CKEY,JSON.stringify({v:2,books,reg}))}catch(_){}};
+async function refresh(light){
+ if(!sb||busy)return;busy=true;S.loadError="";light=light===true&&S.loaded;let again=false;
  try{
-  const [books,reg,sess]=await Promise.all([rpc("books_overview"),rpc("registration_info"),sb.auth.getSession()]);
-  S.books=books.map(mapBook);S.reg=reg;const session=sess.data.session;S.uid=session?session.user.id:null;
-  S.me=null;S.users=[];S.loans=[];S.holds=[];S.myHolds=[];S.shelf={};S.staff=S.admin=false;S.settings=null;
-  if(S.uid){
-   const p=await must(sb.from("profiles").select("*").eq("auth_id",S.uid).maybeSingle());
-   if(p){S.me=mapUser(p);S.staff=["librarian","admin"].includes(p.role);S.admin=p.role==="admin";
-    const [loans,mh,sh]=await Promise.all([S.staff?fetchAll("loans","id,book_id,user_id,out_at,returned_at","out_at"):must(sb.from("loans").select("id,book_id,user_id,out_at,returned_at").order("out_at",{ascending:false})),rpc("my_holds"),must(sb.from("shelf").select("book_id,status"))]);
-    S.loans=loans.map(mapLoan);S.myHolds=mh;S.shelf=Object.fromEntries(sh.map(r=>[r.book_id,r.status]));
-    if(S.staff){const [us,hs]=await Promise.all([fetchAll("profiles","*","created_at"),must(sb.from("holds").select("id,book_id,user_id,created_at").order("created_at"))]);
-     S.users=us.map(mapUser);S.holds=hs.map(h=>({id:h.id,bookId:h.book_id,userId:h.user_id,created:h.created_at}));if(S.admin)S.settings=await rpc("admin_settings")}
-    else S.users=[S.me]}
-  }
-  S.bans={};S.users.forEach(u=>{if(u.banned)S.bans[u.id]={reason:u.reason}});S.loaded=true;
- }catch(e){S.loadError=e.message||"error"}finally{busy=false}
+  /* The catalog and the signed-in user's data are fetched at the same time (before: one after the other, 3 to 5 round trips in a row).
+     On a repeat visit the catalog from the last visit is shown straight away and refreshed in the background.
+     Periodic checks (light) only fetch availability numbers instead of the whole catalog. */
+  const cached=light||S.loaded?null:readCache();
+  const pub=light?rpc("books_status"):Promise.all([rpc("books_overview"),rpc("registration_info")]);
+  pub.catch(()=>{});
+  const usr=(async()=>{
+   const sess=await sb.auth.getSession(),session=sess.data.session,uid=session?session.user.id:null;
+   if(!uid)return{uid:null};
+   const [p,loans,mh,sh]=await Promise.all([must(sb.from("profiles").select("*").eq("auth_id",uid).maybeSingle()),fetchAll("loans","id,book_id,user_id,out_at,returned_at","out_at"),rpc("my_holds"),must(sb.from("shelf").select("book_id,status"))]);
+   return{uid,p,loans,mh,sh};
+  })();
+  usr.catch(()=>{});
+  let fresh=null;
+  if(light){const st=await pub,m=new Map(st.map(x=>[x.id,x]));if(st.length!==S.books.length)again=true;S.books.forEach(b=>{const x=m.get(b.id);if(x){b.outN=x.out_n;b.holdN=x.hold_n}})}
+  else if(cached){S.books=cached.books.map(mapBook);S.reg=cached.reg}
+  else{fresh=await pub;S.books=fresh[0].map(mapBook);S.reg=fresh[1]}
+  const u=await usr;
+  S.uid=u.uid;S.me=null;S.users=[];S.loans=[];S.holds=[];S.myHolds=[];S.shelf={};S.staff=S.admin=false;S.settings=null;
+  if(u.uid&&u.p){const p=u.p;S.me=mapUser(p);S.staff=["librarian","admin"].includes(p.role);S.admin=p.role==="admin";
+   S.loans=u.loans.map(mapLoan);S.myHolds=u.mh;S.shelf=Object.fromEntries(u.sh.map(r=>[r.book_id,r.status]));
+   if(S.staff){const [us,hs,st]=await Promise.all([fetchAll("profiles","*","created_at"),must(sb.from("holds").select("id,book_id,user_id,created_at").order("created_at")),S.admin?rpc("admin_settings"):null]);
+    S.users=us.map(mapUser);S.holds=hs.map(h=>({id:h.id,bookId:h.book_id,userId:h.user_id,created:h.created_at}));if(S.admin)S.settings=st}
+   else S.users=[S.me]}
+  S.bans={};S.users.forEach(x=>{if(x.banned)S.bans[x.id]={reason:x.reason}});S.loaded=true;
+  if(cached){repaint();const f=await pub;S.books=f[0].map(mapBook);S.reg=f[1];writeCache(f[0],f[1])}
+  else if(fresh)writeCache(fresh[0],fresh[1]);
+ }catch(e){if(!S.loaded)S.loadError=e.message||"error"}finally{busy=false}
  repaint();
+ if(again)setTimeout(()=>refresh(),0);
 }
 
 /* ---------- header ---------- */
@@ -86,14 +104,14 @@ function header(){
  ${S.staff?`<a class="btn sm" href="#admin">${t("Admin")}</a>`:""}
  ${S.uid?`<a class="ava" href="#profile" title="${esc(S.me?sname(S.me):"")}">${esc(((S.me&&S.me.first)||"?")[0].toUpperCase())}</a>`:`<a class="btn pri sm" href="#login">${t("Log in")}</a>`}`;
 }
-document.addEventListener("submit",e=>{const f=e.target.closest("[data-search]");if(!f||e.defaultPrevented)return;e.preventDefault();S.q=f.querySelector("input").value;S.genre="All";if(route==="catalog")viewCatalog();else location.hash="catalog"});
+document.addEventListener("submit",e=>{const f=e.target.closest("[data-search]");if(!f||e.defaultPrevented)return;e.preventDefault();S.q=f.querySelector("input").value;S.genres=[];if(route==="catalog")viewCatalog();else location.hash="catalog"});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-lang]");if(b)setLang(b.dataset.lang)});
 
 /* ---------- home ---------- */
 function paintHome(){
  if(document.activeElement&&document.activeElement.id==="hq2")return;
  const top=[...S.books].sort((a,b)=>b.borrowN-a.borrowN||a.title.localeCompare(b.title)),fresh=[...S.books].sort((a,b)=>b.added-a.added).slice(0,12),free=S.books.filter(b=>avail(b)>0);
- const gc={};S.books.forEach(b=>{if(b.genre)gc[b.genre]=(gc[b.genre]||0)+1});
+ const gc={};S.books.forEach(b=>(b.genres||[b.genre]).forEach(g=>{if(g)gc[g]=(gc[g]||0)+1}));
  const mine=S.me?S.loans.filter(l=>l.studentId===S.me.id&&!l.returnedAt):[];
  const rail=(n,L,link="")=>L.length?`<section class="sec"><div class="sech"><h2>${t(n)}</h2>${link}</div><div class="rail">${L.map(b=>card(b)).join("")}</div></section>`:"";
  $("#main").innerHTML=`<section class="hero"><div><div class="eyebrow">${sch().full}</div><h1>${t("Find your next read")}</h1><p>${S.loaded?t("{n} titles on our shelves, {free} ready to borrow today.",{n:S.books.length,free:free.length}):t("Opening the shelves…")}</p>${searchBox("hq2","",true)}</div>
